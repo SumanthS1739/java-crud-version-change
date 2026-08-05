@@ -19,10 +19,16 @@ jobs:
 
     steps:
 
+      # ==========================================
+      # Checkout Repo 1
+      # ==========================================
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
 
+      # ==========================================
+      # Java 21 + Maven
+      # ==========================================
       - name: Install Java 21 and Maven
         uses: actions/setup-java@v4
         with:
@@ -31,13 +37,18 @@ jobs:
           cache: "maven"
 
 
+      # ==========================================
+      # Build JAR
+      # ==========================================
       - name: Build JAR
         run: |
           mvn clean package -DskipTests
           ls -la target
 
 
-      # Docker Hub Login
+      # ==========================================
+      # Login to Docker Hub
+      # ==========================================
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
@@ -45,7 +56,9 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
 
-      # GitHub Container Registry Login
+      # ==========================================
+      # Login to GitHub Container Registry
+      # ==========================================
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -54,6 +67,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
 
+      # ==========================================
+      # Build and Push Docker Images
+      # ==========================================
       - name: Build and Push Docker Images
         run: |
 
@@ -62,17 +78,23 @@ jobs:
           echo "Building image with tag: ${TAG_NAME}"
 
 
+          # --------------------------------------
           # Build Docker image for Docker Hub
+          # --------------------------------------
           docker build . \
             -t sumanths1739/sp-crud-demo:${TAG_NAME} \
             -t sumanths1739/sp-crud-demo:latest
 
 
-          # Convert GitHub owner name to lowercase for GHCR
+          # --------------------------------------
+          # Convert GitHub owner to lowercase
+          # --------------------------------------
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
 
 
+          # --------------------------------------
           # Tag image for GHCR
+          # --------------------------------------
           docker tag \
             sumanths1739/sp-crud-demo:${TAG_NAME} \
             ghcr.io/${OWNER_LOWER}/sp-crud-demo:${TAG_NAME}
@@ -83,11 +105,69 @@ jobs:
             ghcr.io/${OWNER_LOWER}/sp-crud-demo:latest
 
 
+          # --------------------------------------
           # Push to Docker Hub
+          # --------------------------------------
           docker push sumanths1739/sp-crud-demo:${TAG_NAME}
           docker push sumanths1739/sp-crud-demo:latest
 
 
+          # --------------------------------------
           # Push to GitHub Container Registry
+          # --------------------------------------
           docker push ghcr.io/${OWNER_LOWER}/sp-crud-demo:${TAG_NAME}
           docker push ghcr.io/${OWNER_LOWER}/sp-crud-demo:latest
+
+
+      # ==========================================
+      # Update docker-compose.yml in Repo 2
+      # ==========================================
+      - name: Update Deployment Repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.DEPLOY_REPO }}
+          token: ${{ secrets.DEPLOY_REPO_TOKEN }}
+          path: deployment-repo
+
+
+      - name: Update Docker Image Version
+        run: |
+
+          TAG_NAME=${GITHUB_REF#refs/tags/}
+
+          echo "Updating deployment to image tag: ${TAG_NAME}"
+
+          cd deployment-repo
+
+          # Update Docker Hub image tag
+          sed -i -E \
+            's#(^[[:space:]]*image:[[:space:]]*sumanths1739/sp-crud-demo):.*$#\1:'"${TAG_NAME}"'#' \
+            docker-compose.yml
+
+          echo "Updated docker-compose.yml:"
+          cat docker-compose.yml
+
+
+      # ==========================================
+      # Commit and Push Repo 2
+      # ==========================================
+      - name: Commit and Push Deployment Changes
+        run: |
+
+          TAG_NAME=${GITHUB_REF#refs/tags/}
+
+          cd deployment-repo
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add docker-compose.yml
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Deploy sp-crud-demo:${TAG_NAME}"
+
+          git push
