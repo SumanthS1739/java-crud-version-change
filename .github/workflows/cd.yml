@@ -19,14 +19,14 @@ jobs:
     steps:
 
       # ==========================================
-      # Checkout Repo 1
+      # 1. Checkout Source Repository
       # ==========================================
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
 
       # ==========================================
-      # Java 21 + Maven
+      # 2. Install Java 21 + Maven
       # ==========================================
       - name: Install Java 21 and Maven
         uses: actions/setup-java@v4
@@ -37,16 +37,18 @@ jobs:
 
 
       # ==========================================
-      # Build JAR
+      # 3. Build JAR
       # ==========================================
       - name: Build JAR
         run: |
           mvn clean package -DskipTests
+
+          echo "Target directory:"
           ls -la target
 
 
       # ==========================================
-      # Login to Docker Hub
+      # 4. Login to Docker Hub
       # ==========================================
       - name: Login to Docker Hub
         uses: docker/login-action@v3
@@ -56,7 +58,7 @@ jobs:
 
 
       # ==========================================
-      # Login to GitHub Container Registry
+      # 5. Login to GitHub Container Registry
       # ==========================================
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
@@ -67,22 +69,16 @@ jobs:
 
 
       # ==========================================
-      # Build and Push Docker Images
+      # 6. Build and Push Docker Images
       # ==========================================
       - name: Build and Push Docker Images
         run: |
 
           TAG_NAME=${GITHUB_REF#refs/tags/}
 
-          echo "Building image with tag: ${TAG_NAME}"
-
-
-          # --------------------------------------
-          # Build Docker image for Docker Hub
-          # --------------------------------------
-          docker build . \
-            -t sumanths1739/sp-crud-demo:${TAG_NAME} \
-            -t sumanths1739/sp-crud-demo:latest
+          echo "=========================================="
+          echo "Docker Image Tag: ${TAG_NAME}"
+          echo "=========================================="
 
 
           # --------------------------------------
@@ -90,14 +86,27 @@ jobs:
           # --------------------------------------
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
 
+          echo "GHCR Owner: ${OWNER_LOWER}"
+
 
           # --------------------------------------
-          # Tag image for GHCR
+          # Build Docker Image
           # --------------------------------------
+          echo "Building Docker image..."
+
+          docker build . \
+            -t sumanths1739/sp-crud-demo:${TAG_NAME} \
+            -t sumanths1739/sp-crud-demo:latest
+
+
+          # --------------------------------------
+          # Tag Image for GHCR
+          # --------------------------------------
+          echo "Tagging image for GHCR..."
+
           docker tag \
             sumanths1739/sp-crud-demo:${TAG_NAME} \
             ghcr.io/${OWNER_LOWER}/sp-crud-demo:${TAG_NAME}
-
 
           docker tag \
             sumanths1739/sp-crud-demo:latest \
@@ -105,23 +114,34 @@ jobs:
 
 
           # --------------------------------------
-          # Push to Docker Hub
+          # Push Docker Hub
           # --------------------------------------
+          echo "Pushing to Docker Hub..."
+
           docker push sumanths1739/sp-crud-demo:${TAG_NAME}
+
           docker push sumanths1739/sp-crud-demo:latest
 
 
           # --------------------------------------
-          # Push to GitHub Container Registry
+          # Push GHCR
           # --------------------------------------
+          echo "Pushing to GHCR..."
+
           docker push ghcr.io/${OWNER_LOWER}/sp-crud-demo:${TAG_NAME}
+
           docker push ghcr.io/${OWNER_LOWER}/sp-crud-demo:latest
 
 
+          echo "=========================================="
+          echo "Docker images pushed successfully"
+          echo "=========================================="
+
+
       # ==========================================
-      # Checkout Repo 2
+      # 7. Checkout Deployment Repository
       # ==========================================
-      - name: Update Deployment Repository
+      - name: Checkout Deployment Repository
         uses: actions/checkout@v4
         with:
           repository: ${{ vars.DEPLOY_REPO }}
@@ -130,44 +150,98 @@ jobs:
 
 
       # ==========================================
-      # Check Deployment Files
+      # 8. Find docker-compose.yml
       # ==========================================
-      - name: Check Deployment Files
+      - name: Find Docker Compose File
         run: |
-          cd deployment-repo
 
-          echo "Current directory:"
+          echo "=========================================="
+          echo "Deployment Repository"
+          echo "=========================================="
+
           pwd
 
-          echo "Files:"
-          ls -la
+          echo ""
+          echo "Top-level files:"
+          ls -la deployment-repo
 
-          echo "docker-compose.yml location:"
-          find . -name "docker-compose.yml"
+          echo ""
+          echo "Searching for docker-compose.yml..."
+
+          COMPOSE_FILE=$(find deployment-repo \
+            -type f \
+            -name "docker-compose.yml" \
+            -print -quit)
+
+          if [ -z "$COMPOSE_FILE" ]; then
+
+            echo "ERROR: docker-compose.yml was not found!"
+
+            echo ""
+            echo "Files available in deployment repository:"
+            find deployment-repo -type f -print
+
+            exit 1
+          fi
+
+          echo "Found compose file:"
+          echo "$COMPOSE_FILE"
+
+          echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"
 
 
       # ==========================================
-      # Update docker-compose.yml
+      # 9. Update Docker Image Tag
       # ==========================================
       - name: Update Docker Image Version
         run: |
 
           TAG_NAME=${GITHUB_REF#refs/tags/}
 
-          echo "Updating deployment to image tag: ${TAG_NAME}"
+          echo "=========================================="
+          echo "Updating Deployment"
+          echo "=========================================="
 
-          cd deployment-repo
+          echo "Image tag: ${TAG_NAME}"
+          echo "Compose file: ${COMPOSE_FILE}"
+
+          echo ""
+          echo "Before update:"
+          cat "${COMPOSE_FILE}"
+
+          echo ""
+          echo "Updating image..."
 
           sed -i -E \
             's#(^[[:space:]]*image:[[:space:]]*sumanths1739/sp-crud-demo):.*$#\1:'"${TAG_NAME}"'#' \
-            docker-compose.yml
+            "${COMPOSE_FILE}"
 
-          echo "Updated docker-compose.yml:"
-          cat docker-compose.yml
+          echo ""
+          echo "After update:"
+          cat "${COMPOSE_FILE}"
 
 
       # ==========================================
-      # Commit and Push Repo 2
+      # 10. Verify Git Changes
+      # ==========================================
+      - name: Verify Deployment Changes
+        run: |
+
+          echo "=========================================="
+          echo "Git Diff"
+          echo "=========================================="
+
+          cd deployment-repo
+
+          git status
+
+          echo ""
+
+          git diff
+
+
+      # ==========================================
+      # 11. Commit and Push Deployment Repository
       # ==========================================
       - name: Commit and Push Deployment Changes
         run: |
@@ -176,16 +250,47 @@ jobs:
 
           cd deployment-repo
 
+          echo "=========================================="
+          echo "Committing Deployment"
+          echo "=========================================="
+
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add docker-compose.yml
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
 
+
+          # --------------------------------------
+          # Add changes
+          # --------------------------------------
+          git add .
+
+
+          # --------------------------------------
+          # Check whether there are changes
+          # --------------------------------------
           if git diff --cached --quiet; then
+
             echo "No changes to commit."
+
             exit 0
+
           fi
 
-          git commit -m "Deploy sp-crud-demo:${TAG_NAME}"
 
+          # --------------------------------------
+          # Commit
+          # --------------------------------------
+          git commit \
+            -m "Deploy sp-crud-demo:${TAG_NAME}"
+
+
+          # --------------------------------------
+          # Push
+          # --------------------------------------
           git push
+
+
+          echo "=========================================="
+          echo "Deployment repository updated successfully"
+          echo "=========================================="
