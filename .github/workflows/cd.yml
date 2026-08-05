@@ -7,6 +7,7 @@ on:
 
   workflow_dispatch:
 
+
 jobs:
   docker-build-push:
 
@@ -36,6 +37,7 @@ jobs:
           ls -la target
 
 
+      # Docker Hub Login
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
@@ -43,11 +45,12 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
 
+      # GitHub Container Registry Login
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
+          username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
 
@@ -59,27 +62,32 @@ jobs:
           echo "Building image with tag: ${TAG_NAME}"
 
 
+          # Build Docker image for Docker Hub
           docker build . \
-            -t jpalaparthi/sp-crud-demo:${TAG_NAME} \
-            -t jpalaparthi/sp-crud-demo:latest
+            -t sumanths1739/sp-crud-demo:${TAG_NAME} \
+            -t sumanths1739/sp-crud-demo:latest
 
 
+          # Convert GitHub owner name to lowercase for GHCR
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
 
 
+          # Tag image for GHCR
           docker tag \
-            jpalaparthi/sp-crud-demo:${TAG_NAME} \
+            sumanths1739/sp-crud-demo:${TAG_NAME} \
             ghcr.io/${OWNER_LOWER}/sp-crud-demo:${TAG_NAME}
 
 
           docker tag \
-            jpalaparthi/sp-crud-demo:latest \
+            sumanths1739/sp-crud-demo:latest \
             ghcr.io/${OWNER_LOWER}/sp-crud-demo:latest
 
 
-          docker push jpalaparthi/sp-crud-demo:${TAG_NAME}
-          docker push jpalaparthi/sp-crud-demo:latest
+          # Push to Docker Hub
+          docker push sumanths1739/sp-crud-demo:${TAG_NAME}
+          docker push sumanths1739/sp-crud-demo:latest
 
 
+          # Push to GitHub Container Registry
           docker push ghcr.io/${OWNER_LOWER}/sp-crud-demo:${TAG_NAME}
           docker push ghcr.io/${OWNER_LOWER}/sp-crud-demo:latest
