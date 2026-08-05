@@ -7,7 +7,6 @@ on:
 
   workflow_dispatch:
 
-
 jobs:
   docker-build-push:
 
@@ -120,7 +119,7 @@ jobs:
 
 
       # ==========================================
-      # Update docker-compose.yml in Repo 2
+      # Checkout Repo 2
       # ==========================================
       - name: Update Deployment Repository
         uses: actions/checkout@v4
@@ -130,6 +129,26 @@ jobs:
           path: deployment-repo
 
 
+      # ==========================================
+      # Check Deployment Files
+      # ==========================================
+      - name: Check Deployment Files
+        run: |
+          cd deployment-repo
+
+          echo "Current directory:"
+          pwd
+
+          echo "Files:"
+          ls -la
+
+          echo "docker-compose.yml location:"
+          find . -name "docker-compose.yml"
+
+
+      # ==========================================
+      # Update docker-compose.yml
+      # ==========================================
       - name: Update Docker Image Version
         run: |
 
@@ -138,13 +157,7 @@ jobs:
           echo "Updating deployment to image tag: ${TAG_NAME}"
 
           cd deployment-repo
-          - name: Check files
-            run: |
-            pwd
-            ls -la
-            find . -name "docker-compose.yml"
 
-          # Update Docker Hub image tag
           sed -i -E \
             's#(^[[:space:]]*image:[[:space:]]*sumanths1739/sp-crud-demo):.*$#\1:'"${TAG_NAME}"'#' \
             docker-compose.yml
