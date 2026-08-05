@@ -7,6 +7,7 @@ on:
 
   workflow_dispatch:
 
+
 jobs:
   docker-build-push:
 
@@ -77,7 +78,8 @@ jobs:
           TAG_NAME=${GITHUB_REF#refs/tags/}
 
           echo "=========================================="
-          echo "Docker Image Tag: ${TAG_NAME}"
+          echo "Building Docker image"
+          echo "Tag: ${TAG_NAME}"
           echo "=========================================="
 
 
@@ -86,24 +88,20 @@ jobs:
           # --------------------------------------
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
 
-          echo "GHCR Owner: ${OWNER_LOWER}"
+          echo "GHCR owner: ${OWNER_LOWER}"
 
 
           # --------------------------------------
-          # Build Docker Image
+          # Build Docker Hub image
           # --------------------------------------
-          echo "Building Docker image..."
-
           docker build . \
             -t sumanths1739/sp-crud-demo:${TAG_NAME} \
             -t sumanths1739/sp-crud-demo:latest
 
 
           # --------------------------------------
-          # Tag Image for GHCR
+          # Tag image for GHCR
           # --------------------------------------
-          echo "Tagging image for GHCR..."
-
           docker tag \
             sumanths1739/sp-crud-demo:${TAG_NAME} \
             ghcr.io/${OWNER_LOWER}/sp-crud-demo:${TAG_NAME}
@@ -114,7 +112,7 @@ jobs:
 
 
           # --------------------------------------
-          # Push Docker Hub
+          # Push to Docker Hub
           # --------------------------------------
           echo "Pushing to Docker Hub..."
 
@@ -124,7 +122,7 @@ jobs:
 
 
           # --------------------------------------
-          # Push GHCR
+          # Push to GHCR
           # --------------------------------------
           echo "Pushing to GHCR..."
 
@@ -133,9 +131,7 @@ jobs:
           docker push ghcr.io/${OWNER_LOWER}/sp-crud-demo:latest
 
 
-          echo "=========================================="
-          echo "Docker images pushed successfully"
-          echo "=========================================="
+          echo "Docker images pushed successfully."
 
 
       # ==========================================
@@ -144,54 +140,55 @@ jobs:
       - name: Checkout Deployment Repository
         uses: actions/checkout@v4
         with:
-          repository: ${{ vars.DEPLOY_REPO }}
+          repository: SumanthS1739/Docker-Springboot-crud-CI-CD-demo-private
           token: ${{ secrets.DEPLOY_REPO_TOKEN }}
+          ref: main
           path: deployment-repo
 
 
       # ==========================================
-      # 8. Find docker-compose.yml
+      # 8. Verify Deployment Repository
       # ==========================================
-      - name: Find Docker Compose File
+      - name: Verify Deployment Repository
         run: |
 
           echo "=========================================="
           echo "Deployment Repository"
           echo "=========================================="
 
+          echo "Repository:"
+          echo "SumanthS1739/Docker-Springboot-crud-CI-CD-demo-private"
+
+          echo ""
+          echo "Current directory:"
           pwd
 
           echo ""
-          echo "Top-level files:"
+          echo "Deployment repository files:"
           ls -la deployment-repo
 
           echo ""
-          echo "Searching for docker-compose.yml..."
+          echo "Git branch:"
+          cd deployment-repo
+          git branch --show-current
 
-          COMPOSE_FILE=$(find deployment-repo \
-            -type f \
-            -name "docker-compose.yml" \
-            -print -quit)
+          echo ""
+          echo "Latest commit:"
+          git log -1 --oneline
 
-          if [ -z "$COMPOSE_FILE" ]; then
+          echo ""
+          echo "Checking docker-compose.yml..."
 
+          if [ ! -f docker-compose.yml ]; then
             echo "ERROR: docker-compose.yml was not found!"
-
-            echo ""
-            echo "Files available in deployment repository:"
-            find deployment-repo -type f -print
-
             exit 1
           fi
 
-          echo "Found compose file:"
-          echo "$COMPOSE_FILE"
-
-          echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"
+          echo "docker-compose.yml found."
 
 
       # ==========================================
-      # 9. Update Docker Image Tag
+      # 9. Update Docker Image Version
       # ==========================================
       - name: Update Docker Image Version
         run: |
@@ -202,46 +199,48 @@ jobs:
           echo "Updating Deployment"
           echo "=========================================="
 
-          echo "Image tag: ${TAG_NAME}"
-          echo "Compose file: ${COMPOSE_FILE}"
+          echo "New Docker image tag:"
+          echo "${TAG_NAME}"
+
+          cd deployment-repo
 
           echo ""
           echo "Before update:"
-          cat "${COMPOSE_FILE}"
+          cat docker-compose.yml
 
           echo ""
-          echo "Updating image..."
+          echo "Updating Docker image..."
 
           sed -i -E \
             's#(^[[:space:]]*image:[[:space:]]*sumanths1739/sp-crud-demo):.*$#\1:'"${TAG_NAME}"'#' \
-            "${COMPOSE_FILE}"
+            docker-compose.yml
 
           echo ""
           echo "After update:"
-          cat "${COMPOSE_FILE}"
+          cat docker-compose.yml
 
 
       # ==========================================
       # 10. Verify Git Changes
       # ==========================================
-      - name: Verify Deployment Changes
+      - name: Verify Git Changes
         run: |
 
-          echo "=========================================="
-          echo "Git Diff"
-          echo "=========================================="
-
           cd deployment-repo
+
+          echo "=========================================="
+          echo "Git Status"
+          echo "=========================================="
 
           git status
 
           echo ""
-
+          echo "Git diff:"
           git diff
 
 
       # ==========================================
-      # 11. Commit and Push Deployment Repository
+      # 11. Commit and Push Deployment Changes
       # ==========================================
       - name: Commit and Push Deployment Changes
         run: |
@@ -251,9 +250,13 @@ jobs:
           cd deployment-repo
 
           echo "=========================================="
-          echo "Committing Deployment"
+          echo "Commit and Push"
           echo "=========================================="
 
+
+          # --------------------------------------
+          # Git configuration
+          # --------------------------------------
           git config user.name "github-actions[bot]"
 
           git config user.email \
@@ -261,20 +264,17 @@ jobs:
 
 
           # --------------------------------------
-          # Add changes
+          # Add docker-compose.yml
           # --------------------------------------
-          git add .
+          git add docker-compose.yml
 
 
           # --------------------------------------
-          # Check whether there are changes
+          # Check for changes
           # --------------------------------------
           if git diff --cached --quiet; then
-
             echo "No changes to commit."
-
             exit 0
-
           fi
 
 
@@ -286,11 +286,12 @@ jobs:
 
 
           # --------------------------------------
-          # Push
+          # Push to main
           # --------------------------------------
-          git push
+          git push origin main
 
 
+          echo ""
           echo "=========================================="
           echo "Deployment repository updated successfully"
           echo "=========================================="
