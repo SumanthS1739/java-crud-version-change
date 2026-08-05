@@ -138,6 +138,11 @@ jobs:
           echo "Updating deployment to image tag: ${TAG_NAME}"
 
           cd deployment-repo
+          - name: Check files
+            run: |
+            pwd
+            ls -la
+            find . -name "docker-compose.yml"
 
           # Update Docker Hub image tag
           sed -i -E \
